@@ -48,7 +48,7 @@ EMBEDDINGS_MODEL_SETTING = os.getenv("Embeddings_model", "LOCAL").strip().upper(
 if EMBEDDINGS_MODEL_SETTING == "OPENAI":
     if not os.getenv("OPENAI_API_KEY"):
         raise ValueError("Missing OPENAI_API_KEY in .env (required when Embeddings_model=OPENAI)")
-    print("🤖 Mode: Utilizing Cloud OpenAI Embeddings (1536 Dim)...")
+    print("🤖 Mode: Utilizing Cloud OpenAI Embeddings (1536 Dim)...") 
     embeddings = OpenAIEmbeddings()
     INDEX_NAME = "fde-sop-index-openai"  # Isolated OpenAI Index
     TARGET_DIMENSION = 1536
