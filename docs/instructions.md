@@ -6,7 +6,7 @@ Spin up the Legacy MSSQL Server
 docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=FdeEnterprisePass123!" -p 1433:1433 --name legacy-mssql -d mcr.microsoft.com/mssql/server:2022-latest
 
 # or multi-line in windows 
-docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=FdeEnterprisePass123!" ^
+docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=ChooseYour_Pass123" ^
    -p 1433:1433 --name legacy-mssql ^
    -d mcr.microsoft.com/mssql/server:2022-latest
 
@@ -124,8 +124,8 @@ Phase 6
 Deployment
 sudo apt update && sudo apt install -y python3-pip python3-venv git
 cd /home/ubuntu
-git clone https://github.com/nimowhyca/cold-chain-logistics-FDE-Project.git
-cd cold-chain-logistics-FDE-Project
+git clone https://github.com/Pardeep1004/Logistics_FDE_Project.git
+cd Logistics_FDE_Project
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
@@ -148,8 +148,8 @@ After=network.target
 
 [Service]
 User=ubuntu
-WorkingDirectory=/home/ubuntu/cold-chain-logistics-FDE-Project
-ExecStart=/home/ubuntu/cold-chain-logistics-FDE-Project/venv/bin/streamlit run src/ui.py --server.port=8501 --server.address=0.0.0.0
+WorkingDirectory=/home/ubuntu/Logistics_FDE_Project
+ExecStart=/home/ubuntu/Logistics_FDE_Project/venv/bin/streamlit run src/ui.py --server.port=8501 --server.address=0.0.0.0
 Restart=always
 
 [Install]

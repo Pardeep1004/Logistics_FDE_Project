@@ -54,6 +54,34 @@ elif AGENT_LLM_SETTING == "DEEPSEEK":
         max_tokens=2048,                                   # Gives the deep reasoner plenty of output runway
     )
 
+elif AGENT_LLM_SETTING == "GROQ":
+    if not os.getenv("GROQ_API_KEY"):
+        raise ValueError("Missing GROQ_API_KEY in .env (required when Agent_llm=GROQ)")
+    groq_model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
+    print(f"⚡ Brain Mode: Utilizing Groq Cloud Reasoner ({groq_model})...")
+    from langchain_openai import ChatOpenAI
+    llm = ChatOpenAI(
+        model=groq_model,
+        temperature=0,
+        openai_api_key=os.getenv("GROQ_API_KEY"),
+        base_url="https://api.groq.com/openai/v1",
+        max_tokens=2048,
+    )
+
+elif AGENT_LLM_SETTING == "GEMINI":
+    if not os.getenv("GEMINI_API_KEY"):
+        raise ValueError("Missing GEMINI_API_KEY in .env (required when Agent_llm=GEMINI)")
+    gemini_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+    print(f"✨ Brain Mode: Utilizing Google Gemini Reasoner ({gemini_model})...")
+    from langchain_openai import ChatOpenAI
+    llm = ChatOpenAI(
+        model=gemini_model,
+        temperature=0,
+        openai_api_key=os.getenv("GEMINI_API_KEY"),
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+        max_tokens=2048,
+    )
+
 else:  # FALLBACK / DEFAULT RUNNER MODE
     ollama_model = os.getenv("OLLAMA_MODEL", "qwen2.5:7b").strip()
     ollama_base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip()

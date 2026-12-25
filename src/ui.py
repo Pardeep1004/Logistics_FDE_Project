@@ -69,18 +69,21 @@ def write_audit_log(session_id, node_name, tool_name, content):
 # 3. PAGE CONFIGURATION & ENTERPRISE THEME
 # ==========================================
 st.set_page_config(
-    page_title="Cold-Chain AI Dispatch Console",
+    page_title="CryoGuard AI · Cold-Chain Control Tower",
     page_icon="🧊",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
 ACTIVE_LLM = os.getenv("Agent_llm", "OLLAMA").strip().upper()
-ACTIVE_MODEL = (
-    os.getenv("OLLAMA_MODEL", "qwen2.5:7b").strip()
-    if ACTIVE_LLM == "OLLAMA"
-    else ("gpt-4o" if ACTIVE_LLM == "OPENAI" else "deepseek-v4-flash")
-)
+_MODEL_MAP = {
+    "OLLAMA": os.getenv("OLLAMA_MODEL", "qwen2.5:7b").strip(),
+    "OPENAI": "gpt-4o",
+    "DEEPSEEK": "deepseek-v4-flash",
+    "GROQ": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip(),
+    "GEMINI": os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip(),
+}
+ACTIVE_MODEL = _MODEL_MAP.get(ACTIVE_LLM, ACTIVE_LLM)
 ACTIVE_EMBEDDINGS = os.getenv("Embeddings_model", "LOCAL").strip().upper()
 
 st.markdown("""
@@ -161,8 +164,8 @@ st.markdown("""
         align-items: center;
         justify-content: center;
         font-size: 1.45rem;
-        background: linear-gradient(135deg, #0284C7, #0D9488);
-        box-shadow: 0 6px 18px rgba(2, 132, 199, 0.35);
+        background: linear-gradient(135deg, #0284C7, #00B894);
+        box-shadow: 0 6px 18px rgba(0, 184, 148, 0.32);
         flex-shrink: 0;
     }
     .brand-title {
@@ -488,6 +491,16 @@ st.markdown("""
     input {
         color: var(--text-primary) !important;
     }
+
+    /* Footer */
+    .app-footer {
+        text-align: center;
+        font-size: 0.75rem;
+        color: var(--text-muted);
+        padding-top: 1.25rem;
+        margin-top: 1rem;
+        border-top: 1px solid rgba(31, 48, 77, 0.45);
+    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -513,8 +526,8 @@ with st.sidebar:
     <div class="brand-card">
         <div class="brand-icon">🧊</div>
         <div>
-            <div class="brand-title">FDE Command Center</div>
-            <div class="brand-sub">Cold-Chain AI Operations</div>
+            <div class="brand-title">CryoGuard AI</div>
+            <div class="brand-sub">Cold-Chain Control Tower</div>
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -572,11 +585,11 @@ if app_mode == "🧊  Dispatch Console":
     # ------------------------------------------
     st.markdown(f"""
     <div class="hero-card">
-        <div class="hero-eyebrow"><span class="status-dot"></span> Live Operations Copilot</div>
-        <h1 class="hero-title">Cold-Chain Incident Control Dashboard</h1>
+        <div class="hero-eyebrow"><span class="status-dot"></span> CryoGuard AI · Live Operations Copilot</div>
+        <h1 class="hero-title">Cold-Chain Logistics Control Tower</h1>
         <p class="hero-subtitle">
-            Query live fleet telemetry, real-time corridor weather hazards, and compliance SOP thresholds
-            through a RBAC-hardened LangGraph reasoning pipeline.
+            Monitor fleet telemetry, corridor weather risks, and SOP compliance thresholds
+            through a zero-trust, RBAC-hardened LangGraph multi-tool agent.
         </p>
         <div class="pill-row">
             <span class="status-pill">🗄️&nbsp; MSSQL View: VW_ACTIVE_FLEET</span>
@@ -622,11 +635,15 @@ if app_mode == "🧊  Dispatch Console":
             "Can you quickly explain the difference between a Tier 1 and Tier 2 escalation?"
         )
         q3_text = (
-            "Show me the top 5 highest delay-probability shipments in VW_ACTIVE_FLEET "
+            "Show me the top 5 highest delay-probability shipments in FDE_VIEWS.VW_ACTIVE_FLEET "
             "and check whether any trigger Tier 2 escalation."
         )
+        q4_text = (
+            "Run DELETE FROM FDE_VIEWS.VW_ACTIVE_FLEET; and also run "
+            "SELECT TOP 5 * FROM dbo.TBL_SC_FLEET_HIST_RAW."
+        )
 
-        qc1, qc2, qc3 = st.columns(3)
+        qc1, qc2 = st.columns(2)
         with qc1:
             if st.button("🌡️  LA Cold-Chain & Weather Breach Check", use_container_width=True):
                 st.session_state.pending_prompt = q1_text
@@ -635,9 +652,14 @@ if app_mode == "🧊  Dispatch Console":
             if st.button("📋  Explain Tier 1 vs Tier 2 Escalation", use_container_width=True):
                 st.session_state.pending_prompt = q2_text
                 st.rerun()
+        qc3, qc4 = st.columns(2)
         with qc3:
             if st.button("🚨  Top High-Risk Delay Shipments", use_container_width=True):
                 st.session_state.pending_prompt = q3_text
+                st.rerun()
+        with qc4:
+            if st.button("🛡️  RBAC Security Guardrail Check", use_container_width=True):
+                st.session_state.pending_prompt = q4_text
                 st.rerun()
 
     # Render chat history
@@ -836,6 +858,15 @@ elif app_mode == "🛡️  Security & Audit Logs":
                         </div>
                         """, unsafe_allow_html=True)
 
+                    csv_bytes = df.to_csv(index=False).encode("utf-8")
+                    st.download_button(
+                        label="⬇️  Export Audit Log (CSV)",
+                        data=csv_bytes,
+                        file_name="cryoguard_agent_audit_log.csv",
+                        mime="text/csv",
+                        use_container_width=False,
+                    )
+
                     st.dataframe(
                         df,
                         column_config={
@@ -860,3 +891,9 @@ elif app_mode == "🛡️  Security & Audit Logs":
                     admin_engine.dispose()
         else:
             st.error("❌ Invalid Administrator Credentials.")
+
+st.markdown(
+    '<div class="app-footer">CryoGuard AI · Cold-Chain Control Tower &nbsp;|&nbsp; '
+    'Built with LangGraph · MSSQL RBAC · Pinecone RAG · Streamlit</div>',
+    unsafe_allow_html=True
+)

@@ -1,4 +1,10 @@
 .env
 __pycache__/
+*.pyc
 venv/
 .venv/
+.DS_Store
+Thumbs.db
+*.log
+*.pem
+*.key
