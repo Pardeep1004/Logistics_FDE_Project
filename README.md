@@ -13,7 +13,7 @@ Control-tower dispatchers can query fleet telemetry, evaluate live corridor haza
 - **Database-Layer Zero-Trust RBAC (`scripts/setup_security_and_view.sql`)** — The agent connects strictly as `USR_FDE_RO`, which can only `SELECT` from the sanitized semantic view `FDE_VIEWS.VW_ACTIVE_FLEET` and `INSERT` into `FDE_VIEWS.AgentAuditLog`. Raw table reads and all DDL/DML mutations on `dbo` are explicitly denied at the SQL Server engine level.
 - **Append-Only Audit Trail (`scripts/setup_audit_log.sql`)** — Every LangGraph reasoning step, tool input, raw tool output, and final synthesis is logged to SQL Server with admin-only read access and **CSV export** from the UI.
 - **T-SQL Self-Correction & Pooled Connections (`src/agent_tools.py`)** — Reuses a pooled SQLAlchemy engine, rejects multi-statement queries, and returns actionable T-SQL hints (`SELECT TOP N` vs `LIMIT`, schema-qualified view names) so the agent recovers gracefully from syntax errors.
-- **Modern Command-Center UI (`src/ui.py`)** — Custom dark Streamlit theme with live system telemetry sidebar, one-click sample dispatch prompts, expandable tool-trace inspection, admin audit KPI cards, and one-click CSV log export.
+- **Modern Command-Center UI (`src/ui.py`)** — Custom dark Streamlit theme with live system telemetry sidebar, one-click sample dispatch prompts, expandable tool-trace inspection, **interactive Fleet Map** (PyDeck risk/temperature visualization), admin audit KPI cards, and one-click CSV log export.
 
 ---
 
@@ -134,7 +134,17 @@ Open **`http://localhost:8501`**.
 
 ---
 
-## Notes
+## Engineering Enhancements Beyond Baseline
+- Rebranded & redesigned UI (**CryoGuard AI**) with custom dark theme, onboarding quick-prompts, live **PyDeck Fleet Map** view, audit KPI cards, and CSV export.
+- Extended LLM factory in `src/orchestrator.py` with free-tier **Groq** (`openai/gpt-oss-120b`) and **Google Gemini** (`gemini-3.5-flash-lite`) support plus low-RAM Ollama controls (`OLLAMA_NUM_GPU`, `OLLAMA_NUM_CTX`).
+- Fixed `system_prompt.txt` so it applies consistently in both CLI and Streamlit UI (not only `__main__`).
+- Added idempotent SQL setup (`setup_security_and_view.sql` & `setup_audit_log.sql`) with append-only `AgentAuditLog` permissions.
+- Added SQLAlchemy connection pooling, single-`SELECT` validation, T-SQL `TOP` vs `LIMIT` self-correction hints, and empty-index cache recovery for Pinecone.
+
+---
+
+## Acknowledgements & Notes
+- Architecture and learning baseline inspired by [cold-chain-logistics-FDE-Project](https://github.com/nimowhyca/cold-chain-logistics-FDE-Project).
 - Dataset source: [Kaggle — Logistics and Supply Chain Dataset](https://www.kaggle.com/datasets/datasetengineer/logistics-and-supply-chain-dataset) (historical 2021–2024 telemetry).
 - Live weather is fetched from [Open-Meteo](https://open-meteo.com/); corridor congestion is heuristically derived from wind speed for demo purposes.
 - Rotate default demo SQL passwords before any public or cloud deployment.

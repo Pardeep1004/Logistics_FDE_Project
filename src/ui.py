@@ -8,6 +8,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 import streamlit as st
 import pandas as pd
+import pydeck as pdk
 from sqlalchemy import create_engine, text
 from langchain_core.messages import HumanMessage, ToolMessage
 
@@ -534,7 +535,7 @@ with st.sidebar:
 
     app_mode = st.radio(
         "NAVIGATION",
-        ["🧊  Dispatch Console", "🛡️  Security & Audit Logs"],
+        ["🧊  Dispatch Console", "🗺️  Live Fleet Map", "🛡️  Security & Audit Logs"],
         label_visibility="visible"
     )
 
@@ -775,6 +776,129 @@ if app_mode == "🧊  Dispatch Console":
             else:
                 error_fallback = "⚠️ Execution Timeout: System engine encountered an unresolved processing edge case."
                 st.error(error_fallback)
+
+
+elif app_mode == "🗺️  Live Fleet Map":
+    # ------------------------------------------
+    # TAB 2: INTERACTIVE FLEET MAP (READ-ONLY)
+    # ------------------------------------------
+    st.markdown("""
+    <div class="hero-card">
+        <div class="hero-eyebrow">🗺️ Geospatial Telemetry</div>
+        <h1 class="hero-title">Live Cold-Chain Fleet Map</h1>
+        <p class="hero-subtitle">
+            Explore shipments from the sanitized <code>FDE_VIEWS.VW_ACTIVE_FLEET</code> view using
+            the least-privilege <code>USR_FDE_RO</code> account. Color-coded by fresh-perishable SOP thresholds.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    fc1, fc2, fc3 = st.columns(3)
+    with fc1:
+        risk_filter = st.selectbox("Risk Classification", ["All", "High Risk", "Moderate Risk", "Low Risk"])
+    with fc2:
+        temp_filter = st.selectbox(
+            "Temperature Status",
+            ["All", "Critical Breach (> 4.0°C)", "Compliant (0.0–4.0°C)", "Sub-Zero (< 0.0°C)"]
+        )
+    with fc3:
+        row_limit = st.slider("Max Shipments Shown", min_value=100, max_value=3000, value=600, step=100)
+
+    try:
+        where_clauses = []
+        params = {}
+        if risk_filter != "All":
+            where_clauses.append("Risk_Classification = :risk")
+            params["risk"] = risk_filter
+        if temp_filter == "Critical Breach (> 4.0°C)":
+            where_clauses.append("Current_Temperature_C > 4.0")
+        elif temp_filter == "Compliant (0.0–4.0°C)":
+            where_clauses.append("Current_Temperature_C >= 0.0 AND Current_Temperature_C <= 4.0")
+        elif temp_filter == "Sub-Zero (< 0.0°C)":
+            where_clauses.append("Current_Temperature_C < 0.0")
+
+        where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+        map_query = f"""
+            SELECT TOP {int(row_limit)}
+                Timestamp, Latitude, Longitude, Current_Temperature_C,
+                Risk_Classification, Delay_Probability, Port_Congestion_Level, Route_Risk_Index
+            FROM FDE_VIEWS.VW_ACTIVE_FLEET
+            {where_sql}
+            ORDER BY Timestamp DESC
+        """
+        with get_log_engine().connect() as conn:
+            map_df = pd.read_sql(text(map_query), conn, params=params)
+
+        if map_df.empty:
+            st.info("No shipments match the selected filters.")
+        else:
+            def _point_color(t):
+                if t > 4.0:
+                    return [239, 68, 68, 200]    # Red — Critical breach
+                if t < 0.0:
+                    return [245, 158, 11, 185]   # Amber — Sub-zero over-cooling
+                return [16, 185, 129, 210]       # Emerald — Compliant 0-4°C
+
+            map_df["color"] = map_df["Current_Temperature_C"].apply(_point_color)
+            map_df["temp_str"] = map_df["Current_Temperature_C"].map(lambda x: f"{x:.2f}°C")
+            map_df["delay_str"] = map_df["Delay_Probability"].map(lambda x: f"{x:.2f}")
+            map_df["port_str"] = map_df["Port_Congestion_Level"].map(lambda x: f"{x:.2f}")
+            map_df["time_str"] = map_df["Timestamp"].astype(str)
+
+            breach_cnt = int((map_df["Current_Temperature_C"] > 4.0).sum())
+            tier2_cnt = int(((map_df["Risk_Classification"] == "High Risk") & (map_df["Delay_Probability"] > 0.65)).sum())
+            avg_port = float(map_df["Port_Congestion_Level"].mean())
+
+            m1, m2, m3, m4 = st.columns(4)
+            with m1:
+                st.markdown(f'<div class="kpi-card"><div class="kpi-label">Shipments Shown</div><div class="kpi-value kpi-accent">{len(map_df)}</div></div>', unsafe_allow_html=True)
+            with m2:
+                st.markdown(f'<div class="kpi-card"><div class="kpi-label">Breaches (&gt; 4°C)</div><div class="kpi-value" style="color:#F87171;">{breach_cnt}</div></div>', unsafe_allow_html=True)
+            with m3:
+                st.markdown(f'<div class="kpi-card"><div class="kpi-label">Tier 2 Triggers</div><div class="kpi-value" style="color:#FBBF24;">{tier2_cnt}</div></div>', unsafe_allow_html=True)
+            with m4:
+                st.markdown(f'<div class="kpi-card"><div class="kpi-label">Avg Port Index</div><div class="kpi-value">{avg_port:.2f}</div></div>', unsafe_allow_html=True)
+
+            st.caption("🔴 Critical Breach (`> 4.0°C`) &nbsp;•&nbsp; 🟠 Sub-Zero (`< 0.0°C`) &nbsp;•&nbsp; 🟢 Compliant (`0.0–4.0°C`)")
+
+            layer = pdk.Layer(
+                "ScatterplotLayer",
+                data=map_df,
+                get_position="[Longitude, Latitude]",
+                get_fill_color="color",
+                get_radius=24000,
+                radius_min_pixels=4,
+                radius_max_pixels=12,
+                pickable=True,
+                auto_highlight=True,
+            )
+            view_state = pdk.ViewState(
+                latitude=float(map_df["Latitude"].mean()),
+                longitude=float(map_df["Longitude"].mean()),
+                zoom=3.6,
+                pitch=0,
+            )
+            st.pydeck_chart(
+                pdk.Deck(
+                    layers=[layer],
+                    initial_view_state=view_state,
+                    map_style=None,
+                    tooltip={
+                        "html": "<b>{Risk_Classification}</b><br/>Temp: <b>{temp_str}</b><br/>Delay Prob: {delay_str}<br/>Port Index: {port_str}<br/>Time: {time_str}",
+                        "style": {"backgroundColor": "#111A2E", "color": "#F1F5F9", "border": "1px solid #38BDF8"},
+                    },
+                ),
+                use_container_width=True,
+            )
+
+            with st.expander("📋 View Filtered Telemetry Table", expanded=False):
+                display_cols = [
+                    "Timestamp", "Latitude", "Longitude", "Current_Temperature_C",
+                    "Risk_Classification", "Delay_Probability", "Port_Congestion_Level", "Route_Risk_Index"
+                ]
+                st.dataframe(map_df[display_cols], hide_index=True, use_container_width=True)
+    except Exception as e:
+        st.error(f"Could not load fleet map telemetry: {e}")
 
 
 elif app_mode == "🛡️  Security & Audit Logs":
